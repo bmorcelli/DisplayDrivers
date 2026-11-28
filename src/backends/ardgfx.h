@@ -14,6 +14,7 @@ class tft_logger;
 #include "tft_defines.h"
 #include <Arduino_GFX_Library.h>
 #include "../panels/Arduino_NV3031B.h"
+#include "../panels/Arduino_CO5300_STD.h"
 #if defined(TFT_DATABUS_N) && TFT_DATABUS_N == 6
 #include "../panels/Arduino_ST77922_1L4.h"
 #endif
@@ -243,6 +244,8 @@ class tft_logger;
     [RGB] 49 Arduino_RGB_Display (Arduino_ESP32RGBPanel: ST7262/ST7701);\n \
     [DSI] 50 Arduino_DSI_Display;\n \
     [own bus, TFT_DATABUS_N=6 only] 52 Arduino_ST77922_1L4 (ST77916/ST77922 family, QSPI with a single-line command phase);\n \
+    [bus,rst,r,w,h,ofs1,ofs2] 53 Arduino_CO5300_STD (src/panels/, CO5300 with a real\n \
+    MY/MX/MV rotation table);\n \
     "
 #endif
 
@@ -273,7 +276,7 @@ class tft_logger;
     #if !defined(TFT_RST)
         #error "Missing Macros definitions of: TFT_RST"
     #endif
-#elif TFT_DISPLAY_DRIVER_N >= 36 && TFT_DISPLAY_DRIVER_N <= 43
+#elif (TFT_DISPLAY_DRIVER_N >= 36 && TFT_DISPLAY_DRIVER_N <= 43) || TFT_DISPLAY_DRIVER_N == 53
     #if !defined(TFT_RST) || !defined(TFT_ROTATION) || !defined(TFT_WIDTH) || !defined(TFT_HEIGHT) ||         \
         !defined(TFT_COL_OFS1) || !defined(TFT_ROW_OFS1) || !defined(TFT_COL_OFS2) || !defined(TFT_ROW_OFS2)
         #error "Missing Macros definitions of: TFT_RST, TFT_ROTATION, TFT_WIDTH,\
