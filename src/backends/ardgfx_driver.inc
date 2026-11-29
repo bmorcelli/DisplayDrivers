@@ -49,7 +49,9 @@ case DD_DRV_ID:
     );
 #elif DD_DRV_ID >= 23 && DD_DRV_ID <= 35
     _gfx = new DD_DRV_CLASS(bus, cfg.rst, drvRot, cfg.ips);
-#elif DD_DRV_ID >= 36 && DD_DRV_ID <= 43
+#elif (DD_DRV_ID >= 36 && DD_DRV_ID <= 43) || DD_DRV_ID == 53
+    // 53 is Arduino_CO5300_STD: the same class shape as the CO5300 of 41, only
+    // with a working rotation table.
     _gfx = new DD_DRV_CLASS(
         bus, cfg.rst, drvRot, cfg.width, cfg.height, cfg.colOfs1, cfg.rowOfs1, cfg.colOfs2, cfg.rowOfs2
     );

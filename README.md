@@ -598,6 +598,14 @@ Group I: `[bus,rst,r,ips,w,h,ofs1,ofs2]` (same as group A) -> `TFT_DISPLAY_DRIVE
 Drivers shipped by this library in `src/panels/` rather than by Arduino_GFX: NV3031B (51, QSPI,
 `TFT_DATABUS_N 1`, Seeed Wio Tracker L2).
 
+Group J: `[bus,rst,r,w,h,ofs1,ofs2]` (the CO5300 shape of group C) -> `TFT_DISPLAY_DRIVER_N` 53
+Driver: Arduino_CO5300_STD. Arduino_GFX's CO5300 (41) rotates by writing MADCTL 0x02 / 0x05 /
+0x07, which are not this controller's rotate bits and never include MV, so rotations 1-3 come out
+as no-ops or mirrors and a glass bonded 90 degrees off cannot be brought upright from
+`tft.setRotation()`. 53 is the same panel with the standard MY/MX/MV table (as Arduino_RM67162 /
+Arduino_RM690B0 use), so all eight rotations are real. Waveshare ESP32-S3-Touch-AMOLED-2.16 uses
+it with `ROTATION=3`, which is the MADCTL 0xA0 its own BSP boots with.
+
 ### Init tables, and swapping them at runtime (groups G and H)
 
 Groups G and H have no driver class of their own — the panel *is* the bus — so their register
