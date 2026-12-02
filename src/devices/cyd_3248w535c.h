@@ -14,6 +14,16 @@
 // compiler will report a redefinition. Edit the profile instead.
 // clang-format off
 
+// This device profile owns the panel configuration.
+// Override generic defaults supplied by the project setup.
+#undef TFT_ROTATION
+#undef TFT_WIDTH
+#undef TFT_HEIGHT
+#undef TFT_CS
+#undef TFT_RST
+#undef TFT_SCLK
+#undef TFT_BL
+
 // The panel is described unrotated: TFT_ROTATION is the mounting offset
 // baked into the driver, and a profile has no business guessing which way
 // round you hold the board. Rotate at runtime with tft.setRotation(n).
@@ -39,7 +49,7 @@
 #define TFT_BL 1
 
 // Panel quirks
-#define TFT_INVERSION_ON
+#define TFT_INVERTION false
 
 // ---------------------------------------------------------------------------
 // The same panel in each graphics library's vocabulary. Only the branch for
@@ -48,7 +58,9 @@
 #if defined(USE_ARDUINO_GFX)
     #define TFT_DATABUS_N 1 // Arduino_ESP32QSPI
     #define TFT_DISPLAY_DRIVER_N 22 // Arduino_AXS15231B
-    #define USE_CANVAS 1
+    #ifndef USE_CANVAS
+        #define USE_CANVAS 1
+    #endif
 
 #elif defined(USE_LOVYANGFX)
     #error "LovyanGFX has no AXS15231B/Arduino_ESP32QSPI combination in this wrapper; build this device with USE_ARDUINO_GFX."
