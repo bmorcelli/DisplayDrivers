@@ -16,7 +16,11 @@ Arduino_CO5300_STD::Arduino_CO5300_STD(
     Arduino_DataBus *bus, int8_t rst, uint8_t r, int16_t w, int16_t h, uint8_t col_offset1,
     uint8_t row_offset1, uint8_t col_offset2, uint8_t row_offset2
 )
+#if defined(CO5300_TFTWIDTH)
     : Arduino_CO5300(bus, rst, r, w, h, col_offset1, row_offset1, col_offset2, row_offset2) {}
+#else
+    : Arduino_CO5300(bus, rst, r, false, w, h, col_offset1, row_offset1, col_offset2, row_offset2) {}
+#endif
 
 void Arduino_CO5300_STD::setRotation(uint8_t r) {
     // Arduino_TFT::setRotation rather than the parent's override: Arduino_CO5300
