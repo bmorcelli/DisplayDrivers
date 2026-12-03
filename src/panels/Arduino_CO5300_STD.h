@@ -36,7 +36,12 @@ class Arduino_CO5300_STD : public Arduino_CO5300 {
    public:
     Arduino_CO5300_STD(
         Arduino_DataBus *bus, int8_t rst = GFX_NOT_DEFINED, uint8_t r = 0,
-        int16_t w = CO5300_TFTWIDTH, int16_t h = CO5300_TFTHEIGHT, uint8_t col_offset1 = 0,
+#if defined(CO5300_TFTWIDTH)
+        int16_t w = CO5300_TFTWIDTH, int16_t h = CO5300_TFTHEIGHT,
+#else
+        int16_t w = CO5300_MAXWIDTH, int16_t h = CO5300_MAXHEIGHT,
+#endif
+        uint8_t col_offset1 = 0,
         uint8_t row_offset1 = 0, uint8_t col_offset2 = 0, uint8_t row_offset2 = 0
     );
 
