@@ -334,6 +334,20 @@ using TFT_DISPLAY_DRIVER = DD_DRV_CLASS;
     #endif
 #endif
 // clang-format on
+#if defined(USE_CANVAS) && defined(DISPLAY_DEVICE_CYD_3248W535C)
+#define GUITION_AUTO_CANVAS 1
+
+class GuitionCanvasGuard {
+public:
+    explicit GuitionCanvasGuard(bool dirty = true);
+    ~GuitionCanvasGuard();
+    GuitionCanvasGuard(const GuitionCanvasGuard &) = delete;
+    GuitionCanvasGuard &operator=(const GuitionCanvasGuard &) = delete;
+private:
+    bool _dirty;
+};
+#endif
+
 class tft_display {
 protected:
     TFT_DATABUS_TYPE *bus = nullptr;
@@ -413,10 +427,26 @@ public:
     size_t write(const uint8_t *buffer, size_t size);
     // C strings get their own overloads: a plain char buffer (a VLA in
     // particular) cannot bind to the template's const T& parameter.
-    size_t print(const char *val) { return val ? (_gfx ? _gfx->print(val) : 0) : 0; }
-    size_t println(const char *val) { return val ? (_gfx ? _gfx->println(val) : 0) : 0; }
-    template <typename T> size_t print(const T &val) { return _gfx ? _gfx->print(val) : 0; }
-    template <typename T> size_t println(const T &val) { return _gfx ? _gfx->println(val) : 0; }
+    size_t print(const char *val) {
+#if defined(GUITION_AUTO_CANVAS)
+        GuitionCanvasGuard guard;
+#endif
+        return val ? (_gfx ? _gfx->print(val) : 0) : 0; }
+    size_t println(const char *val) {
+#if defined(GUITION_AUTO_CANVAS)
+        GuitionCanvasGuard guard;
+#endif
+        return val ? (_gfx ? _gfx->println(val) : 0) : 0; }
+    template <typename T> size_t print(const T &val) {
+#if defined(GUITION_AUTO_CANVAS)
+        GuitionCanvasGuard guard;
+#endif
+        return _gfx ? _gfx->print(val) : 0; }
+    template <typename T> size_t println(const T &val) {
+#if defined(GUITION_AUTO_CANVAS)
+        GuitionCanvasGuard guard;
+#endif
+        return _gfx ? _gfx->println(val) : 0; }
     size_t println();
 
     size_t printf(const char *fmt, ...);
@@ -454,6 +484,9 @@ public:
 private:
     template <typename Ptr> void pushImageFallback(int32_t x, int32_t y, int32_t w, int32_t h, Ptr data) {
         if (!_gfx || !data) return;
+#if defined(GUITION_AUTO_CANVAS)
+        GuitionCanvasGuard guard;
+#endif
         for (int32_t row = 0; row < h; ++row) {
             for (int32_t col = 0; col < w; ++col) {
                 uint16_t color = data[row * w + col];

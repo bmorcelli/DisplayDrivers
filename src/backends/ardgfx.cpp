@@ -17,6 +17,39 @@ static SemaphoreHandle_t tftMutex;
     fn;                                                                                                      \
     xSemaphoreGiveRecursive(tftMutex);
 
+#if defined(GUITION_AUTO_CANVAS)
+static bool canvasDirty = false;
+static TaskHandle_t canvasRefreshTask = nullptr;
+
+GuitionCanvasGuard::GuitionCanvasGuard(bool dirty) : _dirty(dirty) {
+    xSemaphoreTakeRecursive(tftMutex, portMAX_DELAY);
+}
+
+GuitionCanvasGuard::~GuitionCanvasGuard() {
+    if (_dirty) canvasDirty = true;
+    xSemaphoreGiveRecursive(tftMutex);
+}
+
+#undef RUN_ON_MUTEX
+#define RUN_ON_MUTEX(fn) do { GuitionCanvasGuard guard; fn; } while (0)
+
+static void canvasRefreshLoop(void *arg) {
+    auto *canvas = static_cast<Arduino_GFX *>(arg);
+
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(67));
+
+        if (xSemaphoreTakeRecursive(tftMutex, 0) == pdTRUE) {
+            if (canvasDirty) {
+                canvas->flush(true);
+                canvasDirty = false;
+            }
+            xSemaphoreGiveRecursive(tftMutex);
+        }
+    }
+}
+#endif
+
 tft_display::tft_display(int16_t _W, int16_t _H) : _height(_H), _width(_W) {
     // Every RUN_ON_MUTEX() below takes this handle, so it has to exist before
     // the first draw call.
@@ -153,9 +186,31 @@ void tft_display::begin(uint32_t speed) {
     (void)speed;
     buildDisplay();
     if (_gfx) {
+#if defined(GUITION_AUTO_CANVAS)
+        GuitionCanvasGuard guard;
+        if (!_gfx->begin()) return;
+#else
         _gfx->begin();
+#endif
+
+#if defined(GUITION_AUTO_CANVAS)
+        // Apply the panel inversion setting after initialization.
+        if (_output) _output->invertDisplay(displayConfig.invert);
+#endif
+
         _width = _gfx->width();
         _height = _gfx->height();
+
+#if defined(GUITION_AUTO_CANVAS)
+        if (!canvasRefreshTask) {
+            if (xTaskCreate(
+                canvasRefreshLoop, "CanvasRefresh",
+                6144, _gfx, 1, &canvasRefreshTask
+            ) != pdPASS) {
+                log_e("Canvas refresh task creation failed");
+            }
+        }
+#endif
     }
 }
 
@@ -165,6 +220,9 @@ void tft_display::init(uint8_t tc) {
 }
 
 void tft_display::setRotation(uint8_t r) {
+#if defined(GUITION_AUTO_CANVAS)
+    GuitionCanvasGuard guard;
+#endif
 #if defined(USE_CANVAS) && defined(TFT_CANVAS_ROTATE_OUTPUT)
     // The driver owns the rotation here; rotating the canvas too would undo it.
     if (_output) _output->setRotation(r);
@@ -278,14 +336,17 @@ void tft_display::drawXBitmap(
 void tft_display::drawXBitmap(
     int16_t x, int16_t y, const uint8_t *bitmap, int16_t w, int16_t h, uint16_t color, uint16_t bg
 ) {
-    if (!_gfx || !bitmap) return;
-    for (int16_t j = 0; j < h; ++j) {
-        for (int16_t i = 0; i < w; ++i) {
-            uint8_t byte = bitmap[(j * ((w + 7) / 8)) + (i >> 3)];
-            bool bit = byte & (0x80 >> (i & 7));
-            RUN_ON_MUTEX(_gfx->drawPixel(x + i, y + j, bit ? color : bg));
+    if (!_gfx || !bitmap || w <= 0 || h <= 0) return;
+    RUN_ON_MUTEX({
+        const int32_t stride = (w + 7) / 8;
+        for (int16_t j = 0; j < h; ++j) {
+            for (int16_t i = 0; i < w; ++i) {
+                uint8_t byte = bitmap[j * stride + (i >> 3)];
+                bool bit = byte & (0x01 << (i & 7));
+                _gfx->drawPixel(x + i, y + j, bit ? color : bg);
+            }
         }
-    }
+    });
 }
 
 void tft_display::pushImage(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t *data) {
@@ -315,6 +376,9 @@ void tft_display::pushImage(
 }
 
 void tft_display::invertDisplay(bool i) {
+#if defined(GUITION_AUTO_CANVAS)
+    GuitionCanvasGuard guard;
+#endif
 #if defined(USE_CANVAS)
     // Inversion is a panel register, not a framebuffer operation.
     if (_output) _output->invertDisplay(i);
@@ -405,9 +469,11 @@ size_t tft_display::write(uint8_t c) {
 size_t tft_display::write(const uint8_t *buffer, size_t size) {
     if (!_gfx || !buffer) return 0;
     size_t written = 0;
-    xSemaphoreTakeRecursive(tftMutex, portMAX_DELAY);
-    for (size_t i = 0; i < size; ++i) { written += _gfx->write(buffer[i]); }
-    xSemaphoreGiveRecursive(tftMutex);
+    RUN_ON_MUTEX(
+        for (size_t i = 0; i < size; ++i) {
+            written += _gfx->write(buffer[i]);
+        }
+    );
     return written;
 }
 
@@ -475,7 +541,15 @@ Arduino_GFX *tft_display::outputDriver() {
 void tft_display::display(bool fullRefresh) {
     (void)fullRefresh;
 #if defined(USE_CANVAS)
+#if defined(GUITION_AUTO_CANVAS)
+    if (_gfx) {
+        GuitionCanvasGuard guard(false);
+        _gfx->flush(true);
+        canvasDirty = false;
+    }
+#else
     if (_gfx) { RUN_ON_MUTEX(_gfx->flush(true)); }
+#endif
 #endif
 }
 
@@ -532,8 +606,10 @@ int16_t tft_display::drawAlignedString(const String &s, int32_t x, int32_t y, ui
         case BL_DATUM: cy -= h; break;
         default: break;
     }
-    _gfx->setCursor(cx, cy);
-    RUN_ON_MUTEX(_gfx->print(s));
+    RUN_ON_MUTEX(
+        _gfx->setCursor(cx, cy);
+        _gfx->print(s);
+    );
     return w;
 }
 
