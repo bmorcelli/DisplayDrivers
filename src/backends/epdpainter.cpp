@@ -7,7 +7,7 @@
 #if defined(USE_EPD_PAINTER)
 
 tft_display::tft_display(int16_t _W, int16_t _H) : _height(_H), _width(_W) {
-    _gfx = new EPD_PainterAdafruit(EPD_PAINTER_PRESET, EPD_PAINTER_PORTRAIT);
+    _gfx = new epdp_canvas(EPD_PAINTER_PRESET, EPD_PAINTER_PORTRAIT);
 }
 
 tft_display::~tft_display() {
@@ -126,11 +126,13 @@ void tft_display::fillRectVGradient(
 
 void tft_display::fillScreen(uint32_t color) {
     if (!_gfx) return;
+#if EPD_PAINTER_CLEAR_ON_FILL
     // clear() drives the panel back to white, so it must not race the input
     // task, and it has to happen before the canvas is repainted.
     guardSuspend();
     _gfx->clear();
     guardResume();
+#endif
     _gfx->fillScreen(mapColor(color));
 }
 
@@ -405,6 +407,7 @@ int16_t tft_display::drawAlignedString(const String &s, int32_t x, int32_t y, ui
             cx -= w;
             cy -= h / 2;
             break;
+        case ML_DATUM: cy -= h / 2; break;
         case BC_DATUM:
             cx -= w / 2;
             cy -= h;

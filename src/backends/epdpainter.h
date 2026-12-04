@@ -18,6 +18,7 @@
 #include <freertos/task.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -56,7 +57,49 @@
 #ifndef EPD_PAINTER_DIRTY_TOLERANCE
     #define EPD_PAINTER_DIRTY_TOLERANCE 10
 #endif
+
+// fillScreen() also hard-clears the glass (1) or only fills the canvas (0).
+// Set it to 0 when display() is called from another task (a background
+// refresher): the clear drives the panel and must not race that task.
+#ifndef EPD_PAINTER_CLEAR_ON_FILL
+    #define EPD_PAINTER_CLEAR_ON_FILL 1
+#endif
 // clang-format on
+
+// Raised by every write into the canvas; cleared by whoever flushes it to the
+// glass (tft_display::takeDirty()). Every primitive ends in one of the
+// overrides below, so this sees all of them, text and images included.
+struct epdp_dirty {
+    static inline std::atomic<bool> flag{true};
+    static void mark() { flag.store(true, std::memory_order_relaxed); }
+};
+
+// EPD_PainterAdafruit with the canvas' write paths hooked for epdp_dirty.
+class epdp_canvas : public EPD_PainterAdafruit {
+public:
+    using EPD_PainterAdafruit::EPD_PainterAdafruit;
+
+    void drawPixel(int16_t x, int16_t y, uint16_t color) override {
+        epdp_dirty::mark();
+        EPD_PainterAdafruit::drawPixel(x, y, color);
+    }
+    void drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) override {
+        epdp_dirty::mark();
+        EPD_PainterAdafruit::drawFastHLine(x, y, w, color);
+    }
+    void drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color) override {
+        epdp_dirty::mark();
+        EPD_PainterAdafruit::drawFastVLine(x, y, h, color);
+    }
+    void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) override {
+        epdp_dirty::mark();
+        EPD_PainterAdafruit::fillRect(x, y, w, h, color);
+    }
+    void fillScreen(uint16_t color) override {
+        epdp_dirty::mark();
+        EPD_PainterAdafruit::fillScreen(color);
+    }
+};
 
 class tft_display {
 public:
@@ -152,6 +195,10 @@ public:
     // Flush the canvas to the panel. fullRefresh forces a hard clear of the
     // whole panel first; otherwise only the areas that changed are cleared.
     void display(bool fullRefresh = false);
+
+    // True when the canvas changed since the last call (and clears the flag):
+    // lets a background task flush only when there is something new to show.
+    bool takeDirty() { return epdp_dirty::flag.exchange(false, std::memory_order_relaxed); }
 
     // Driving a parallel EPD is bit-banged and timing sensitive. Register the
     // handle of a task that must be suspended while the panel is being driven
