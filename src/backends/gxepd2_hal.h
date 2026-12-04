@@ -28,6 +28,7 @@
 #include <SPI.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -205,6 +206,16 @@ struct gxepd2_dither {
     }
 };
 
+// Raised by every write into the framebuffer; cleared by whoever flushes it to the
+// glass (tft_display::takeDirty()). Every primitive ends in drawPixel() or
+// fillScreen() below, so this sees all of them, sprites and images included.
+// A plain store per pixel: cheap enough, and the flusher only needs "something
+// changed since I last looked", never how much.
+struct gxepd2_dirty {
+    static inline std::atomic<bool> flag{true};
+    static void mark() { flag.store(true, std::memory_order_relaxed); }
+};
+
 // One GxEPD2 panel class, with every drawing primitive routed through a
 // dithering drawPixel so the launcher's RGB565 palette survives on 1bpp glass.
 // A template, because the panel is chosen at boot: the backend holds whichever
@@ -219,12 +230,14 @@ public:
     gxepd2_panel(int16_t cs, int16_t dc, int16_t rst, int16_t busy) : Base(PANEL(cs, dc, rst, busy)) {}
 
     void drawPixel(int16_t x, int16_t y, uint16_t color) override {
+        gxepd2_dirty::mark();
         Base::drawPixel(x, y, gxepd2_dither::ditherColor(x, y, color));
     }
 
     // Base::fillScreen memsets the buffer and treats anything non-zero as
     // white, which would flatten every mid tone; dither those by hand.
     void fillScreen(uint16_t color) override {
+        gxepd2_dirty::mark();
         if (color == GxEPD_BLACK || color == GxEPD_WHITE) {
             Base::fillScreen(color);
             return;
@@ -333,6 +346,10 @@ public:
     // asked for, and also after anything that repainted the whole screen;
     // otherwise the panel does a fast partial update.
     void display(bool fullRefresh = false);
+
+    // True when the framebuffer was drawn into since the last call; clears the
+    // flag. Lets a caller flush only when there is something new to show.
+    bool takeDirty() { return gxepd2_dirty::flag.exchange(false, std::memory_order_relaxed); }
 
     // Put the panel controller to sleep; the next draw wakes it up again.
     void hibernate();

@@ -408,6 +408,7 @@ int16_t tft_display::drawAlignedString(const String &s, int32_t x, int32_t y, ui
     switch (datum) {
         case TC_DATUM: cx -= w / 2; break;
         case TR_DATUM: cx -= w; break;
+        case ML_DATUM: cy -= h / 2; break;
         case MC_DATUM:
             cx -= w / 2;
             cy -= h / 2;
