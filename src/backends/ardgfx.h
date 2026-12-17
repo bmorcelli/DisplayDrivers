@@ -334,7 +334,9 @@ using TFT_DISPLAY_DRIVER = DD_DRV_CLASS;
     #endif
 #endif
 // clang-format on
-#if defined(USE_CANVAS) && defined(DISPLAY_DEVICE_CYD_3248W535C)
+// Boards whose code never calls tft.display() can opt in to the background
+// canvas refresh task with -D CANVAS_AUTO_REFRESH=1 (e.g. lilygo-t-watch-ultra).
+#if defined(USE_CANVAS) && (defined(DISPLAY_DEVICE_CYD_3248W535C) || defined(CANVAS_AUTO_REFRESH))
 #define GUITION_AUTO_CANVAS 1
 
 class GuitionCanvasGuard {
