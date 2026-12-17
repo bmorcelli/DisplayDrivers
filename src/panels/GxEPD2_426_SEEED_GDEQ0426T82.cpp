@@ -381,8 +381,19 @@ void GxEPD2_426_SEEED_GDEQ0426T82::_Update_Full()
 {
   _writeCommand(0x3C); // BorderWaveform: Seeed full-refresh value.
   _writeData(0x01);
+#if defined(GXEPD2_SSD1677_FAST_CLEAN_TEMP)
+  // Vendor fast clean (Waveshare EPD_3IN97_Init_Fast / TurnOnDisplay_Fast, Free-Ink's HALF
+  // refresh): one flash, ~1.5 s, instead of 0xF7's multi-flash ~2.1 s. 0xD7 leaves the
+  // load-temperature bit clear, so the forced 0x1A value selects the OTP waveform; the next
+  // 0xFF partial reloads the real temperature.
+  _writeCommand(0x1A);
+  _writeData(GXEPD2_SSD1677_FAST_CLEAN_TEMP);
+  _writeCommand(0x22);
+  _writeData(0xd7);
+#else
   _writeCommand(0x22);
   _writeData(0xf7);
+#endif
   _writeCommand(0x20);
   _waitWhileBusy("_Update_Full", full_refresh_time);
   _power_is_on = false;
