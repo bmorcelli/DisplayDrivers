@@ -492,7 +492,12 @@ private:
         for (int32_t row = 0; row < h; ++row) {
             for (int32_t col = 0; col < w; ++col) {
                 uint16_t color = data[row * w + col];
-                if (_swapBytes) color = static_cast<uint16_t>((color >> 8) | (color << 8));
+                // TFT_eSPI semantics: setSwapBytes(true) means the image holds
+                // native uint16_t RGB565 values (TJpgDec, JPEGDecoder, C arrays);
+                // false means the bytes are already in panel order (big-endian,
+                // e.g. AnimatedGIF BIG_ENDIAN_PIXELS, PNGdec PNG_RGB565_BIG_ENDIAN).
+                // Arduino_GFX takes native values, so the false case is swapped.
+                if (!_swapBytes) color = static_cast<uint16_t>((color >> 8) | (color << 8));
                 _gfx->drawPixel(x + col, y + row, color);
             }
         }
