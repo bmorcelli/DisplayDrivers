@@ -33,6 +33,7 @@
 #include <Arduino_GFX_Library.h>
 
 #include <driver/spi_master.h>
+#include <esp_idf_version.h>
 
 #include "st77922_1l4/st77922_1l4_init_table.h"
 
@@ -67,7 +68,12 @@ public:
         buscfg.data2_io_num = _d2;
         buscfg.data3_io_num = _d3;
         buscfg.max_transfer_sz = CHUNK_PIXELS * 2 + 8;
-        buscfg.flags = SPICOMMON_BUSFLAG_MASTER | SPICOMMON_BUSFLAG_IOMUX_PINS | SPICOMMON_BUSFLAG_QUAD;
+        buscfg.flags = SPICOMMON_BUSFLAG_MASTER | SPICOMMON_BUSFLAG_IOMUX_PINS;
+#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 0, 0)
+        // IDF 6.x mistakes QUAD for OCTAL and routes the IOMUX pins to the octal
+        // function (black screen). The flag only validates pins, so skip it there.
+        buscfg.flags |= SPICOMMON_BUSFLAG_QUAD;
+#endif
         if (spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO) != ESP_OK) return false;
 
         spi_device_interface_config_t devcfg = {};
